@@ -1,4 +1,6 @@
-version: '3.8'
+# 開発用DB（npm run dev から接続する）。Webアプリ一式はルートの compose.yaml を使う。
+# 以前はルートの docker-compose.yml だった。プロジェクト名を固定し、既存のボリューム shift_manager_pgdata をそのまま使う。
+name: shift_manager
 
 services:
   db:

@@ -68,7 +68,7 @@ cp .env.example .env
 ### 2. DB の起動とセットアップ
 
 ```bash
-docker-compose up -d       # PostgreSQL を起動
+docker compose -f infra/postgres/compose.yaml up -d   # PostgreSQL を起動
 npm install
 npx prisma db push         # スキーマを DB に適用
 npx prisma db seed         # 開発用シードデータを投入
@@ -81,6 +81,49 @@ npm run dev
 ```
 
 ブラウザで http://localhost:3000 を開きます。
+
+## Docker Compose
+
+ルートの`compose.yaml`で`postgres`（専用DB、ポートは非公開）、`migrate`（`prisma db push`を一度実行して終了。`SEED_DEMO_DATA=true`ならデモデータも投入）、`web`（`Dockerfile`のNext.js standalone）を起動します。`web`はスキーマ反映の成功後に起動します。設定は`.env.docker.example`を参照してください。
+
+- Composeのプロジェクト名は`shift_manager_app`に固定しています（DBのボリュームは`shift_manager_app_pgdata`）。開発用DB（`infra/postgres/compose.yaml`、プロジェクト名`shift_manager`）とは別です
+- `prisma db push`はデータが消えるスキーマ変更では失敗し、`web`は起動しません。その場合は内容を確認したうえで手動で反映してください
+- デモデータは組織が1件でもあれば投入されません
+
+### ローカル
+
+`npm run dev`用の`.env`とは設定が異なるため、`.env.docker.local`（Git管理外）を別に作り、`--env-file`で指定します。
+
+```bash
+cp .env.docker.example .env.docker.local
+# AUTH_URL=http://localhost:3200 とし、POSTGRES_PASSWORD・AUTH_SECRETを生成して設定する
+docker compose --env-file .env.docker.local up -d --build
+```
+
+- URLは`http://localhost:3200`です。開発サーバー（3000番）と同時に起動できます
+- 停止は`docker compose --env-file .env.docker.local down`です。`-v`を付けるとDBのデータも削除します
+
+### 検証環境（192.168.100.2）
+
+Dockgeのスタック`/opt/stacks/shift_manager_app`で動かします。URLは`http://192.168.100.2:3200`です。開発用DB（`/opt/stacks/shift_manager`、5432番）とは別の空のDBを使います。イメージは検証サーバー上でビルドします。
+
+ソースを更新して再起動する手順:
+
+```bash
+rsync -az --delete --filter='P .env' \
+  --exclude=.git --exclude=node_modules --exclude=.next --include=.env.docker.example --exclude='.env*' \
+  --exclude='*.tsbuildinfo' --exclude=test-results --exclude=playwright-report --exclude='e2e/.auth/*.json' \
+  ./ 192.168.100.2:/opt/stacks/shift_manager_app/
+ssh 192.168.100.2 'cd /opt/stacks/shift_manager_app && docker compose up -d --build'
+```
+
+初回はサーバー側でディレクトリを作り（`sudo mkdir /opt/stacks/shift_manager_app && sudo chown $USER: /opt/stacks/shift_manager_app`）、rsync後に`.env.docker.example`を`.env`へコピーしてシークレットを生成・設定します（`.env`はrsyncで上書き・削除されません）。
+
+検証環境の制約:
+
+- HTTPで公開するため`AUTH_URL=http://192.168.100.2:3200`とします。`Strict-Transport-Security`ヘッダーは付きますが、HTTPではブラウザが無視します
+- GoogleのOAuthはIPアドレスのURLを登録できないため、Googleログインは使えません
+- リバースプロキシを置いていないため`X-Forwarded-For`が付かず、ログイン試行の回数制限は全員が同じ送信元（`unknown`）として数えられます。また利用者が自分で付けたヘッダーで送信元を偽れるため、LANの外へ公開しないでください
 
 ## 認証
 
