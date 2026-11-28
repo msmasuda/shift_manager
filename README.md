@@ -111,7 +111,7 @@ Dockgeのスタック`/opt/stacks/shift_manager_app`で動かします。URLは`
 
 ```bash
 rsync -az --delete --filter='P .env' \
-  --exclude=.git --exclude=node_modules --exclude=.next --exclude='.env*' \
+  --exclude=.git --exclude=node_modules --exclude=.next --include=.env.docker.example --exclude='.env*' \
   --exclude='*.tsbuildinfo' --exclude=test-results --exclude=playwright-report --exclude='e2e/.auth/*.json' \
   ./ 192.168.100.2:/opt/stacks/shift_manager_app/
 ssh 192.168.100.2 'cd /opt/stacks/shift_manager_app && docker compose up -d --build'
