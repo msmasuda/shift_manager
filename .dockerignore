@@ -5,7 +5,6 @@ npm-debug.log
 .env*
 coverage
 docs
-infra
 e2e
 test-results
 playwright-report
