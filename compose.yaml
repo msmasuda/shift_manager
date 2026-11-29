@@ -1,8 +1,8 @@
 # shift_managerのWebアプリ一式（postgres・migrate・web）。ローカルと検証環境（192.168.100.2）で使う。
 # webのポートをHTTPで直接公開するため、LANの外へは公開しないこと（README参照）。
-# 変数は.env.docker.exampleを参照。開発用DBだけを起動するときは infra/postgres/compose.yaml を使う。
+# 変数は.env.docker.exampleを参照。ローカルではnpm run dev（:3000）もこのpostgresへ接続する。
 
-# ディレクトリ名に依らず固定する（開発用DBのプロジェクト名shift_managerとボリューム名が衝突しないように）
+# ディレクトリ名に依らず固定する（ボリューム名をshift_manager_app_pgdataにする）
 name: shift_manager_app
 
 x-database-url: &database-url postgresql://${POSTGRES_USER:-shift_manager}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORDを設定してください}@postgres:5432/${POSTGRES_DB:-shift_manager}?schema=public
@@ -16,7 +16,9 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-shift_manager}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORDを設定してください}
       TZ: Asia/Tokyo
-    # ポートはホストへ公開せず、Composeの内部ネットワークだけで接続する
+    # npm run devから接続するため、ホストの127.0.0.1にだけ公開する（LANの他の端末からは接続できない）
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -59,5 +61,5 @@ services:
       TZ: Asia/Tokyo
 
 volumes:
-  # shift_manager_app_pgdata。開発用DB（infra/postgres、shift_manager_pgdata）とは別のボリューム
+  # shift_manager_app_pgdata
   pgdata:

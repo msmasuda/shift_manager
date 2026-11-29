@@ -22,9 +22,7 @@ npx prisma db seed        # Seed with tsx prisma/seed.ts
 
 ## Environment Setup
 
-Copy `.env.example` to `.env` and configure `DATABASE_URL`. The default points to `192.168.100.2:5432`; use `docker compose -f infra/postgres/compose.yaml up -d` to spin up a local PostgreSQL instance on the same port instead.
-
-To run the whole app (PostgreSQL + schema push/seed + Next.js standalone) in Docker, see the "Docker Compose" section of `README.md` (root `compose.yaml`, `Dockerfile`, `.env.docker.example`; served on :3200).
+There is a single PostgreSQL for development: the `postgres` service of the root `compose.yaml` (the Docker app stack: PostgreSQL + schema push/seed + Next.js standalone on :3200; see the "Docker Compose" section of `README.md`). It publishes 5432 on `127.0.0.1` only, so `npm run dev` (:3000) and E2E connect to it and share its data with the Docker web app. Start it first with `docker compose --env-file .env.docker.local up -d` (copy `.env.docker.example` to `.env.docker.local`). Copy `.env.example` to `.env` and set the password in `DATABASE_URL` (`localhost:5432`) to `POSTGRES_PASSWORD` from `.env.docker.local`.
 
 `NEXT_PUBLIC_API_URL` is intentionally left empty — the app defaults to the same-origin Next.js Route Handlers (`/api/...`).
 

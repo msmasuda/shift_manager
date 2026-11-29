@@ -52,11 +52,14 @@
 
 ### 1. 環境変数
 
+開発用のDBは、Docker版（後述の「Docker Compose」）のPostgreSQLを使います。
+
 ```bash
-cp .env.example .env
+cp .env.docker.example .env.docker.local   # Docker版の設定（AUTH_URL=http://localhost:3200、シークレットを生成）
+cp .env.example .env                       # npm run dev の設定
 ```
 
-`.env` を編集して以下を設定します:
+`.env` を編集して以下を設定します（`DATABASE_URL`のパスワードは`.env.docker.local`の`POSTGRES_PASSWORD`と同じ値）:
 
 | 変数 | 説明 |
 |------|------|
@@ -68,11 +71,11 @@ cp .env.example .env
 ### 2. DB の起動とセットアップ
 
 ```bash
-docker compose -f infra/postgres/compose.yaml up -d   # PostgreSQL を起動
+docker compose --env-file .env.docker.local up -d --build   # PostgreSQL（＋Docker版アプリ）を起動。スキーマ反映とシード投入も行う
 npm install
-npx prisma db push         # スキーマを DB に適用
-npx prisma db seed         # 開発用シードデータを投入
 ```
+
+スキーマを変更したときは`npx prisma db push`で反映します。
 
 ### 3. 開発サーバーの起動
 
@@ -86,7 +89,8 @@ npm run dev
 
 ルートの`compose.yaml`で`postgres`（専用DB、ポートは非公開）、`migrate`（`prisma db push`を一度実行して終了。`SEED_DEMO_DATA=true`ならデモデータも投入）、`web`（`Dockerfile`のNext.js standalone）を起動します。`web`はスキーマ反映の成功後に起動します。設定は`.env.docker.example`を参照してください。
 
-- Composeのプロジェクト名は`shift_manager_app`に固定しています（DBのボリュームは`shift_manager_app_pgdata`）。開発用DB（`infra/postgres/compose.yaml`、プロジェクト名`shift_manager`）とは別です
+- Composeのプロジェクト名は`shift_manager_app`に固定しています（DBのボリュームは`shift_manager_app_pgdata`）
+- `postgres`は`127.0.0.1:5432`（`POSTGRES_PORT`で変更可）にだけ公開します。ローカルでは`npm run dev`とE2Eもこれに接続するため、開発サーバー（3000番）とDocker版（3200番）は同じデータを使います
 - `prisma db push`はデータが消えるスキーマ変更では失敗し、`web`は起動しません。その場合は内容を確認したうえで手動で反映してください
 - デモデータは組織が1件でもあれば投入されません
 
@@ -105,7 +109,7 @@ docker compose --env-file .env.docker.local up -d --build
 
 ### 検証環境（192.168.100.2）
 
-Dockgeのスタック`/opt/stacks/shift_manager_app`で動かします。URLは`http://192.168.100.2:3200`です。開発用DB（`/opt/stacks/shift_manager`、5432番）とは別の空のDBを使います。イメージは検証サーバー上でビルドします。
+Dockgeのスタック`/opt/stacks/shift_manager_app`で動かします。URLは`http://192.168.100.2:3200`です。DBのポートはサーバーの`127.0.0.1`にだけ公開しているため、LANの他の端末からは接続できません。イメージは検証サーバー上でビルドします。
 
 ソースを更新して再起動する手順:
 
