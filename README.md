@@ -52,14 +52,14 @@
 
 ### 1. 環境変数
 
-開発用のDBは、Docker版（後述の「Docker Compose」）のPostgreSQLを使います。
+開発用のDBは、複数のアプリで共有するPostgreSQL（[`msmasuda/shared-db`](https://github.com/msmasuda/shared-db)、ローカルは`~/Projects/shared-db`）の`shift_manager`で、Docker版のアプリと共用です。共有DBのPostgreSQLは`127.0.0.1:5432`にだけ公開しているので、`npm run dev`からはそこへ接続します（LANからは接続できません）。共有DBは常時稼働させておきます。
 
 ```bash
 cp .env.docker.example .env.docker.local   # Docker版の設定（AUTH_URL=http://localhost:3200、シークレットを生成）
 cp .env.example .env                       # npm run dev の設定
 ```
 
-`.env` を編集して以下を設定します（`DATABASE_URL`のパスワードは`.env.docker.local`の`POSTGRES_PASSWORD`と同じ値）:
+`.env` を編集して以下を設定します（`DATABASE_URL`のユーザー・パスワード・DB名は`.env.docker.local`と同じ値）:
 
 | 変数 | 説明 |
 |------|------|
@@ -68,14 +68,18 @@ cp .env.example .env                       # npm run dev の設定
 | `AUTH_GOOGLE_ID` | Google OAuth クライアント ID（任意） |
 | `AUTH_GOOGLE_SECRET` | Google OAuth クライアントシークレット（任意） |
 
-### 2. DB の起動とセットアップ
+### 2. DB のセットアップ
+
+初回は共有DBにこのアプリ用のDBとユーザーを作ります。パスワードは`.env.docker.local`の`POSTGRES_PASSWORD`と同じにします。
 
 ```bash
-docker compose --env-file .env.docker.local up -d --build   # PostgreSQL（＋Docker版アプリ）を起動。スキーマ反映とシード投入も行う
+(cd ~/Projects/shared-db && APP_DB_PASSWORD=$(grep ^POSTGRES_PASSWORD= ~/Projects/shift_manager/.env.docker.local | cut -d= -f2) scripts/create-app-db.sh shift_manager)
 npm install
+npx prisma db push         # スキーマを DB に適用
+npx prisma db seed         # 開発用シードデータを投入（組織が1件でもあればスキップ）
 ```
 
-スキーマを変更したときは`npx prisma db push`で反映します。
+Docker版を起動した場合も、`migrate`がスキーマ反映と（`SEED_DEMO_DATA=true`なら）シード投入を行います。
 
 ### 3. 開発サーバーの起動
 
@@ -87,10 +91,11 @@ npm run dev
 
 ## Docker Compose
 
-ルートの`compose.yaml`で`postgres`（専用DB、ポートは非公開）、`migrate`（`prisma db push`を一度実行して終了。`SEED_DEMO_DATA=true`ならデモデータも投入）、`web`（`Dockerfile`のNext.js standalone）を起動します。`web`はスキーマ反映の成功後に起動します。設定は`.env.docker.example`を参照してください。
+ルートの`compose.yaml`で`migrate`（`prisma db push`を一度実行して終了。`SEED_DEMO_DATA=true`ならデモデータも投入）、`web`（`Dockerfile`のNext.js standalone）を起動します。`web`はスキーマ反映の成功後に起動します。設定は`.env.docker.example`を参照してください。
 
-- Composeのプロジェクト名は`shift_manager_app`に固定しています（DBのボリュームは`shift_manager_app_pgdata`）
-- `postgres`は`127.0.0.1:5432`（`POSTGRES_PORT`で変更可）にだけ公開します。ローカルでは`npm run dev`とE2Eもこれに接続するため、開発サーバー（3000番）とDocker版（3200番）は同じデータを使います
+- PostgreSQLは共有DB（`shared-db`）を使います。外部ネットワーク`shared-db`経由で`shared-postgres`へ接続するため、共有DBが起動していないとアプリは起動しません
+- ローカルでは`npm run dev`とE2Eも同じ`shift_manager`に接続するため、開発サーバー（3000番）とDocker版（3200番）は同じデータを使います
+- Composeのプロジェクト名は`shift_manager_app`に固定しています
 - `prisma db push`はデータが消えるスキーマ変更では失敗し、`web`は起動しません。その場合は内容を確認したうえで手動で反映してください
 - デモデータは組織が1件でもあれば投入されません
 
@@ -101,15 +106,16 @@ npm run dev
 ```bash
 cp .env.docker.example .env.docker.local
 # AUTH_URL=http://localhost:3200 とし、POSTGRES_PASSWORD・AUTH_SECRETを生成して設定する
+# 共有DBにDBとユーザーを作る（「ローカル開発セットアップ」の2.。作成済みなら不要）
 docker compose --env-file .env.docker.local up -d --build
 ```
 
 - URLは`http://localhost:3200`です。開発サーバー（3000番）と同時に起動できます
-- 停止は`docker compose --env-file .env.docker.local down`です。`-v`を付けるとDBのデータも削除します
+- 停止は`docker compose --env-file .env.docker.local down`です。DBのデータは共有DB側にあるため消えません
 
 ### 検証環境（192.168.100.2）
 
-Dockgeのスタック`/opt/stacks/shift_manager_app`で動かします。URLは`http://192.168.100.2:3200`です。DBのポートはサーバーの`127.0.0.1`にだけ公開しているため、LANの他の端末からは接続できません。イメージは検証サーバー上でビルドします。
+Dockgeのスタック`/opt/stacks/shift_manager_app`で動かします。URLは`http://192.168.100.2:3200`です。DBは同じサーバーの共有DBのスタック`/opt/stacks/shared-db`を使います。イメージは検証サーバー上でビルドします。
 
 ソースを更新して再起動する手順:
 
@@ -121,7 +127,7 @@ rsync -az --delete --filter='P .env' \
 ssh 192.168.100.2 'cd /opt/stacks/shift_manager_app && docker compose up -d --build'
 ```
 
-初回はサーバー側でディレクトリを作り（`sudo mkdir /opt/stacks/shift_manager_app && sudo chown $USER: /opt/stacks/shift_manager_app`）、rsync後に`.env.docker.example`を`.env`へコピーしてシークレットを生成・設定します（`.env`はrsyncで上書き・削除されません）。
+初回はサーバー側でディレクトリを作り（`sudo mkdir /opt/stacks/shift_manager_app && sudo chown $USER: /opt/stacks/shift_manager_app`）、rsync後に`.env.docker.example`を`.env`へコピーしてシークレットを生成・設定します（`.env`はrsyncで上書き・削除されません）。共有DBには、ローカルと同じく`scripts/create-app-db.sh`でDBとユーザーを作ります。
 
 検証環境の制約:
 

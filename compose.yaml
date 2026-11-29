@@ -1,33 +1,17 @@
-# shift_managerのWebアプリ一式（postgres・migrate・web）。ローカルと検証環境（192.168.100.2）で使う。
+# shift_managerのWebアプリ（migrate・web）。ローカルと検証環境（192.168.100.2）で使う。
 # webのポートをHTTPで直接公開するため、LANの外へは公開しないこと（README参照）。
-# 変数は.env.docker.exampleを参照。ローカルではnpm run dev（:3000）もこのpostgresへ接続する。
+# PostgreSQLは共有DBのスタック（shared-dbリポジトリ）を使い、外部ネットワーク shared-db から接続する。
+# ネイティブ起動（npm run dev）も同じ共有DBを使う。
+# 変数は.env.docker.exampleを参照。
 
-# ディレクトリ名に依らず固定する（ボリューム名をshift_manager_app_pgdataにする）
+# ディレクトリ名に依らず固定する
 name: shift_manager_app
 
-x-database-url: &database-url postgresql://${POSTGRES_USER:-shift_manager}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORDを設定してください}@postgres:5432/${POSTGRES_DB:-shift_manager}?schema=public
+x-database-url: &database-url postgresql://${POSTGRES_USER:-shift_manager}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORDを設定してください}@shared-postgres:5432/${POSTGRES_DB:-shift_manager}?schema=public
+
+x-networks: &networks [default, shared-db]
 
 services:
-  postgres:
-    image: postgres:17-alpine
-    restart: unless-stopped
-    environment:
-      POSTGRES_DB: ${POSTGRES_DB:-shift_manager}
-      POSTGRES_USER: ${POSTGRES_USER:-shift_manager}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORDを設定してください}
-      TZ: Asia/Tokyo
-    # npm run devから接続するため、ホストの127.0.0.1にだけ公開する（LANの他の端末からは接続できない）
-    ports:
-      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
-    volumes:
-      - pgdata:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 10s
-
   migrate:
     build:
       context: .
@@ -36,10 +20,9 @@ services:
     environment:
       DATABASE_URL: *database-url
       SEED_DEMO_DATA: ${SEED_DEMO_DATA:-false}
-    depends_on:
-      postgres:
-        condition: service_healthy
+    # 共有DBは常時稼働している前提（起動していなければ失敗し、webも起動しない）
     restart: "no"
+    networks: *networks
 
   web:
     build:
@@ -59,7 +42,8 @@ services:
       AUTH_GOOGLE_ID: ${AUTH_GOOGLE_ID:-}
       AUTH_GOOGLE_SECRET: ${AUTH_GOOGLE_SECRET:-}
       TZ: Asia/Tokyo
+    networks: *networks
 
-volumes:
-  # shift_manager_app_pgdata
-  pgdata:
+networks:
+  shared-db:
+    external: true
