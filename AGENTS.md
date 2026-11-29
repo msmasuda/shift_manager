@@ -22,7 +22,7 @@ npx prisma db seed        # Seed with tsx prisma/seed.ts
 
 ## Environment Setup
 
-There is a single PostgreSQL for development: the `postgres` service of the root `compose.yaml` (the Docker app stack: PostgreSQL + schema push/seed + Next.js standalone on :3200; see the "Docker Compose" section of `README.md`). It publishes 5432 on `127.0.0.1` only, so `npm run dev` (:3000) and E2E connect to it and share its data with the Docker web app. Start it first with `docker compose --env-file .env.docker.local up -d` (copy `.env.docker.example` to `.env.docker.local`). Copy `.env.example` to `.env` and set the password in `DATABASE_URL` (`localhost:5432`) to `POSTGRES_PASSWORD` from `.env.docker.local`.
+PostgreSQL is the shared DB stack [`msmasuda/shared-db`](https://github.com/msmasuda/shared-db) (local checkout `~/Projects/shared-db`), kept always running and shared with other apps. This app uses its own DB/user `shift_manager`, created once with `scripts/create-app-db.sh shift_manager` in that repo (see `README.md`). `npm run dev` and E2E connect to it via `127.0.0.1:5432`; the Docker app stack (root `compose.yaml`: schema push/seed + Next.js standalone on :3200, see the "Docker Compose" section of `README.md`) connects to `shared-postgres:5432` over the external `shared-db` network, so both share the same data. Copy `.env.docker.example` to `.env.docker.local` and `.env.example` to `.env`, using the same DB user/password/name in both.
 
 `NEXT_PUBLIC_API_URL` is intentionally left empty — the app defaults to the same-origin Next.js Route Handlers (`/api/...`).
 
