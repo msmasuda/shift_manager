@@ -1,4 +1,6 @@
 # shift_managerのWebアプリ（migrate・web）。ローカルと検証環境（192.168.100.2）で使う。
+# migrateはプロファイル付きで、`docker compose up`では起動しない。スキーマを変えたときやシードを入れるときだけ
+# `docker compose --profile migrate run --rm migrate`で実行する（終了したコンテナが残らず、Dockgeで「終了済み」と表示されない）。
 # webのポートをHTTPで直接公開するため、LANの外へは公開しないこと（README参照）。
 # PostgreSQLは共有DBのスタック（shared-dbリポジトリ）を使い、外部ネットワーク shared-db から接続する。
 # ネイティブ起動（npm run dev）も同じ共有DBを使う。
@@ -17,11 +19,10 @@ services:
       context: .
       target: migrate
     image: shift-manager-migrate
+    profiles: [migrate]
     environment:
       DATABASE_URL: *database-url
       SEED_DEMO_DATA: ${SEED_DEMO_DATA:-false}
-    # 共有DBは常時稼働している前提（起動していなければ失敗し、webも起動しない）
-    restart: "no"
     networks: *networks
 
   web:
@@ -30,9 +31,6 @@ services:
       target: runner
     image: shift-manager-web
     restart: unless-stopped
-    depends_on:
-      migrate:
-        condition: service_completed_successfully
     ports:
       - "${WEB_PORT:-3200}:3000"
     environment:
