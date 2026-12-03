@@ -119,20 +119,19 @@ docker compose --env-file .env.docker.local up -d --build
 
 Dockgeのスタック`/opt/stacks/shift_manager_app`で動かします。URLは`http://192.168.100.2:3200`です。DBは同じサーバーの共有DBのスタック`/opt/stacks/shared-db`を使います。イメージは検証サーバー上でビルドします。
 
+サーバーの`/opt/stacks/shift_manager_app`は、このリポジトリの`develop`ブランチをgitで取得したものです。PRを`develop`へマージしてから反映します。
+
 ソースを更新して再起動する手順:
 
 ```bash
-rsync -az --delete --filter='P .env' \
-  --exclude=.git --exclude=node_modules --exclude=.next --include=.env.docker.example --exclude='.env*' \
-  --exclude='*.tsbuildinfo' --exclude=test-results --exclude=playwright-report --exclude='e2e/.auth/*.json' \
-  ./ 192.168.100.2:/opt/stacks/shift_manager_app/
+ssh 192.168.100.2 'cd /opt/stacks/shift_manager_app && git pull --ff-only'
 ssh 192.168.100.2 'cd /opt/stacks/shift_manager_app && docker compose --profile migrate build migrate && docker compose --profile migrate run --rm migrate'   # スキーマを変えたときのみ
 ssh 192.168.100.2 'cd /opt/stacks/shift_manager_app && docker compose up -d --build'
 ```
 
 Dockgeの画面で`compose.yaml`を編集・保存しないでください。保存するとYAMLが書き直され、`ports`などの引用符が外れたりアンカーが展開されたりします。
 
-初回はサーバー側でディレクトリを作り（`sudo mkdir /opt/stacks/shift_manager_app && sudo chown $USER: /opt/stacks/shift_manager_app`）、rsync後に`.env.docker.example`を`.env`へコピーしてシークレットを生成・設定します（`.env`はrsyncで上書き・削除されません）。共有DBには、ローカルと同じく`scripts/create-app-db.sh`でDBとユーザーを作ります。
+初回は`sudo mkdir /opt/stacks/shift_manager_app && sudo chown $USER: /opt/stacks/shift_manager_app && git clone -b develop git@github.com:msmasuda/shift_manager.git /opt/stacks/shift_manager_app`で取得し、`.env.docker.example`を`.env`へコピーしてシークレットを生成・設定します（`.env`はGit管理外です）。共有DBには、ローカルと同じく`scripts/create-app-db.sh`でDBとユーザーを作ります。
 
 検証環境の制約:
 
