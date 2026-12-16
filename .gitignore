@@ -9,3 +9,4 @@ tsconfig.tsbuildinfo
 test-results/
 playwright-report/
 e2e/.auth/*.json
+.env.docker.local

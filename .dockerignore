@@ -1,0 +1,12 @@
+.git
+.next
+node_modules
+npm-debug.log
+.env*
+coverage
+docs
+e2e
+test-results
+playwright-report
+*.tsbuildinfo
+compose.yaml
